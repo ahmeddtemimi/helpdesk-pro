@@ -37,7 +37,8 @@
     "dev": "tsx watch src/index.ts",
     "dev:sqlite": "DATABASE_URL=file:./dev.db tsx watch src/index.ts",
     "seed:sqlite": "prisma generate --schema prisma/schema.sqlite.prisma && tsx prisma/seed.ts",
-    "start": "node dist/src/index.js"
+    "start": "node dist/src/index.js",
+    "typecheck": "tsc --noEmit"
   },
   "version": "1.0.0"
 }
