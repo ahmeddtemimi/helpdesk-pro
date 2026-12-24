@@ -1,0 +1,173 @@
+// HelpDesk Pro — SQLite fallback schema for a zero-setup local demo.
+// Identical models to schema.prisma (PostgreSQL), except:
+//   - enums become String fields (SQLite has no enum type); the API layer
+//     validates the same values with zod, so behaviour is unchanged.
+//   - ActivityLog.details is a JSON-encoded String instead of Json.
+// Generate the client from THIS file before running locally:
+//   npm run db:generate:sqlite
+//   DATABASE_URL=file:./dev.db npm run db:push:sqlite
+//   DATABASE_URL=file:./dev.db npm run seed:sqlite
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("EMPLOYEE") // ADMIN | AGENT | EMPLOYEE
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  createdTickets  Ticket[]          @relation("TicketCreator")
+  assignedTickets Ticket[]          @relation("TicketAssignee")
+  comments        Comment[]
+  attachments     Attachment[]
+  assets          Asset[]           @relation("AssetAssignedTo")
+  assetHistory    AssetAssignment[]
+  notifications   Notification[]
+  activityLogs    ActivityLog[]
+}
+
+model Ticket {
+  id               String    @id @default(cuid())
+  code             String    @unique
+  title            String
+  description      String
+  category         String // HARDWARE | SOFTWARE | NETWORK | ACCOUNT_ACCESS | PRINTERS | OTHER
+  priority         String    @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status           String    @default("OPEN") // OPEN | IN_PROGRESS | PENDING | RESOLVED | CLOSED
+  creatorId        String
+  assigneeId       String?
+  assetId          String?
+  firstResponseAt  DateTime?
+  resolvedAt       DateTime?
+  slaResponseDue   DateTime?
+  slaResolutionDue DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  creator     User         @relation("TicketCreator", fields: [creatorId], references: [id])
+  assignee    User?        @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  asset       Asset?       @relation(fields: [assetId], references: [id])
+  comments    Comment[]
+  attachments Attachment[]
+
+  @@index([status])
+  @@index([priority])
+  @@index([assigneeId])
+  @@index([creatorId])
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  ticketId   String
+  authorId   String
+  body       String
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User   @relation(fields: [authorId], references: [id])
+
+  @@index([ticketId])
+}
+
+model Attachment {
+  id         String   @id @default(cuid())
+  ticketId   String
+  uploaderId String
+  fileName   String
+  mimeType   String
+  sizeBytes  Int
+  storageUrl String
+  createdAt  DateTime @default(now())
+
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  uploader User   @relation(fields: [uploaderId], references: [id])
+
+  @@index([ticketId])
+}
+
+model Asset {
+  id             String    @id @default(cuid())
+  code           String    @unique
+  name           String
+  category       String // LAPTOP | DESKTOP | MONITOR | PRINTER | SMARTPHONE | NETWORKING | ACCESSORY
+  brand          String?
+  model          String?
+  serialNumber   String    @unique
+  purchaseDate   DateTime?
+  warrantyExpiry DateTime?
+  status         String    @default("AVAILABLE") // AVAILABLE | ASSIGNED | MAINTENANCE | RETIRED
+  assignedToId   String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  assignedTo  User?             @relation("AssetAssignedTo", fields: [assignedToId], references: [id])
+  assignments AssetAssignment[]
+  tickets     Ticket[]
+
+  @@index([status])
+  @@index([category])
+}
+
+model AssetAssignment {
+  id         String    @id @default(cuid())
+  assetId    String
+  userId     String
+  assignedAt DateTime  @default(now())
+  returnedAt DateTime?
+  note       String?
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id])
+
+  @@index([assetId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  ticketId  String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String
+  entityType String
+  entityId   String
+  details    String? // JSON-encoded string (PostgreSQL schema uses a Json column)
+  createdAt  DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model SlaPolicy {
+  id              String @id @default(cuid())
+  priority        String @unique // LOW | MEDIUM | HIGH | CRITICAL
+  responseHours   Int
+  resolutionHours Int
+}

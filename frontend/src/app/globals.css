@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+/* Class-strategy dark mode (toggle adds/removes .dark on <html>) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+}
